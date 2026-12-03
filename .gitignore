@@ -1,0 +1,25 @@
+﻿.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+*.pem
+*.key
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# 1. Ignorar archivos temporales de compilación LaTeX
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+
+# 2. Permitir explícitamente los PDFs finales de la memoria y anexos
+!docs/memoria.pdf
+!docs/anexos.pdf

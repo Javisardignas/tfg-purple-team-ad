@@ -8,6 +8,11 @@ __pycache__/
 .terraform/
 *.tfstate
 *.tfstate.*
+terraform.tfvars
+terraform.tfvars.json
+*.auto.tfvars
+*.auto.tfvars.json
+crash.log
 
 # 1. Ignorar archivos temporales de compilación LaTeX
 *.aux

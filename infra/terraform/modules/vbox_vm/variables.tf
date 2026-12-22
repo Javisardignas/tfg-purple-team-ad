@@ -1,3 +1,5 @@
+# Interfaz de entrada del modulo hijo
+# Declara los 7 parametros que infra/terraform/main.tf debe pasar por cada VM.
 variable "name" { type = string }
 variable "ostype" { type = string }
 variable "cpus" { type = number }

@@ -1,3 +1,5 @@
+# Declaracion de variables globales del laboratorio
+# Solo define nombres, tipos y valores por defecto (los valores reales van en terraform.tfvars).
 variable "project_prefix" {
   description = "Prefijo comun para nombrar las VMs en VirtualBox"
   type        = string
@@ -33,6 +35,7 @@ variable "vm_base_folder" {
   default     = ""
 }
 
+# Mapa de las 3 subredes internas aisladas (intnet_dmz, intnet_corp, intnet_core).
 variable "subnets" {
   description = "Subredes internas aisladas (intnet)"
   type = map(object({
@@ -42,6 +45,7 @@ variable "subnets" {
   }))
 }
 
+# Mapa de las 5 VMs del laboratorio; la clave (DC01, SRV01, etc.) se usa como nombre de instancia.
 variable "vms" {
   description = "Definicion parametrizada de las maquinas virtuales del laboratorio"
   type = map(object({

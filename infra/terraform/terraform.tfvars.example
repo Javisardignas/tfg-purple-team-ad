@@ -1,4 +1,5 @@
-# Copiar como terraform.tfvars (ignorado por Git) y ajustar hostonly_adapter si aplica.
+# Plantilla publica de valores
+# En local se copia como terraform.tfvars (ignorado por Git) y se ajusta si cambia el PC anfitrion.
 project_prefix   = "tfg-ad"
 domain_name      = "corp.local"
 hostonly_adapter = "VirtualBox Host-Only Ethernet Adapter"
@@ -6,12 +7,14 @@ hostonly_cidr    = "192.168.195.0/24"
 host_ip          = "192.168.195.1"
 vm_base_folder   = ""
 
+# Subredes internas aisladas (sin salida a Internet)
 subnets = {
   dmz  = { name = "intnet_dmz",  cidr = "10.10.10.0/24", gateway = "10.10.10.1" }
   corp = { name = "intnet_corp", cidr = "10.10.20.0/24", gateway = "10.10.20.1" }
   core = { name = "intnet_core", cidr = "10.10.30.0/24", gateway = "10.10.30.1" }
 }
 
+# Inventario de las 5 VMs (total: 9,5 GB RAM) segun docs/arquitectura-lab.md
 vms = {
   DC01 = {
     role            = "domain_controller"
@@ -49,6 +52,7 @@ vms = {
     mgmt_ip         = "192.168.195.40"
     intnet_adapters = [{ network = "intnet_dmz", ip = "10.10.10.10" }]
   }
+  # Router interno conectado a las 3 subredes (3 entradas en intnet_adapters)
   RTR01 = {
     role      = "router_firewall"
     ostype    = "Linux_64"

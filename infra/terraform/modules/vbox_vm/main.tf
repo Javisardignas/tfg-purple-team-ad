@@ -1,4 +1,8 @@
+# Recurso central del modulo hijo (ciclo de vida de 1 VM en VirtualBox)
+# Usa terraform_data en lugar de providers comunitarios (terra-farm / eran132 descartados).
 resource "terraform_data" "vm" {
+  # Guarda una copia de los parametros en terraform.tfstate para que sigan disponibles
+  # al destruir la VM mediante self.input.*
   input = {
     name             = var.name
     ostype           = var.ostype
@@ -9,6 +13,8 @@ resource "terraform_data" "vm" {
     vm_base_folder   = var.vm_base_folder
   }
 
+  # Provisioner de CREACION (se ejecuta solo durante "terraform apply").
+  # Pasa los valores por variables de entorno para evitar problemas de escape de comillas.
   provisioner "local-exec" {
     interpreter = ["PowerShell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
     command     = "${path.module}/scripts/create-vm.ps1"
@@ -23,6 +29,9 @@ resource "terraform_data" "vm" {
     }
   }
 
+  # Provisioner de DESTRUCCION (se ejecuta solo durante "terraform destroy").
+  # Nota importante: si create-vm.ps1 falla a medias y el recurso queda "tainted",
+  # Terraform OMITE este bloque en el siguiente apply y habra que borrar la VM huerfana a mano.
   provisioner "local-exec" {
     when        = destroy
     interpreter = ["PowerShell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]

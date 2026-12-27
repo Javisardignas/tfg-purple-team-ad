@@ -1,0 +1,51 @@
+---
+# Playbook base. Orden por dependencia:
+# RTR01 (red) -> DC01 (AD/DNS) -> SRV01 (servicios) -> WS01 (cliente) -> WEB-LNX01 (DMZ) -> ATK01 (atacante).
+# Usa tareas debug y gather_facts: false hasta levantar las VMs con WinRM/SSH.
+- name: Configurar enrutador y firewall interno
+  hosts: routers
+  gather_facts: false
+  tasks:
+    - name: Placeholder de rol router_nftables
+      ansible.builtin.debug:
+        msg: "Pendiente de implementacion"
+
+- name: Configurar Controlador de Dominio y AD 
+  hosts: domain_controllers
+  gather_facts: false
+  tasks:
+    - name: Placeholder de rol ad_domain
+      ansible.builtin.debug:
+        msg: "Pendiente de implementacion"
+
+- name: Configurar servidor miembro, AD CS, SMB y MSSQL 
+  hosts: windows_servers
+  gather_facts: false
+  tasks:
+    - name: Placeholder de rol adcs_services
+      ansible.builtin.debug:
+        msg: "Pendiente de implementacion"
+
+- name: Unir estacion cliente y configurar telemetria 
+  hosts: windows_clients
+  gather_facts: false
+  tasks:
+    - name: Placeholder de rol sysmon_telemetry
+      ansible.builtin.debug:
+        msg: "Pendiente de implementacion"
+
+- name: Configurar servidor web en DMZ 
+  hosts: linux_dmz
+  gather_facts: false
+  tasks:
+    - name: Placeholder de rol web_dmz
+      ansible.builtin.debug:
+        msg: "Pendiente de implementacion"
+
+- name: Configurar VM atacante Kali y ruta hacia RTR01
+  hosts: attackers
+  gather_facts: false
+  tasks:
+    - name: Placeholder de rol attacker_tools
+      ansible.builtin.debug:
+        msg: "Pendiente de implementacion"

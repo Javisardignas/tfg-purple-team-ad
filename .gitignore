@@ -13,6 +13,12 @@ terraform.tfvars.json
 *.auto.tfvars
 *.auto.tfvars.json
 crash.log
+crash.*.log
+infra/ansible/inventory/group_vars/all.yml
+infra/ansible/inventory/group_vars/windows.yml
+infra/ansible/inventory/group_vars/linux.yml
+*.retry
+vault_pass.txt
 
 # 1. Ignorar archivos temporales de compilación LaTeX
 *.aux

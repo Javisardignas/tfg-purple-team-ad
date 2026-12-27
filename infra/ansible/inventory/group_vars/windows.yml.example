@@ -1,0 +1,8 @@
+---
+# Conexion WinRM para [windows:children].
+ansible_user: Administrator
+ansible_password: "CHANGE_ME"
+ansible_connection: winrm
+ansible_winrm_transport: ntlm
+# Necesario mientras el laboratorio no use certificados TLS firmados
+ansible_winrm_server_cert_validation: ignore

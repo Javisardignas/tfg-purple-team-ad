@@ -12,9 +12,10 @@ subnets = {
   dmz  = { name = "intnet_dmz",  cidr = "10.10.10.0/24", gateway = "10.10.10.1" }
   corp = { name = "intnet_corp", cidr = "10.10.20.0/24", gateway = "10.10.20.1" }
   core = { name = "intnet_core", cidr = "10.10.30.0/24", gateway = "10.10.30.1" }
+  ext  = { name = "intnet_ext",  cidr = "10.10.99.0/24", gateway = "10.10.99.1" }
 }
 
-# Inventario de las 5 VMs (total: 9,5 GB RAM) segun docs/arquitectura-lab.md
+# Inventario de las 6 VMs (total: 11,5 GB RAM) segun docs/arquitectura-lab.md
 vms = {
   DC01 = {
     role            = "domain_controller"
@@ -52,7 +53,16 @@ vms = {
     mgmt_ip         = "192.168.195.40"
     intnet_adapters = [{ network = "intnet_dmz", ip = "10.10.10.10" }]
   }
-  # Router interno conectado a las 3 subredes (3 entradas en intnet_adapters)
+  ATK01 = {
+    role            = "attacker_external"
+    ostype          = "Debian_64"
+    cpus            = 2
+    memory_mb       = 2048
+    disk_gb         = 30
+    mgmt_ip         = "192.168.195.50"
+    intnet_adapters = [{ network = "intnet_ext", ip = "10.10.99.10" }]
+  }
+  # Router interno conectado a las 4 subredes (4 entradas en intnet_adapters -> nic2..nic5)
   RTR01 = {
     role      = "router_firewall"
     ostype    = "Linux_64"
@@ -63,7 +73,8 @@ vms = {
     intnet_adapters = [
       { network = "intnet_dmz",  ip = "10.10.10.1" },
       { network = "intnet_corp", ip = "10.10.20.1" },
-      { network = "intnet_core", ip = "10.10.30.1" }
+      { network = "intnet_core", ip = "10.10.30.1" },
+      { network = "intnet_ext",  ip = "10.10.99.1" }
     ]
   }
 }

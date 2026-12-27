@@ -1,0 +1,14 @@
+---
+# Variables globales (plantilla publica).
+domain_name: corp.local
+netbios_name: CORP
+host_siem_ip: 192.168.195.1
+hostonly_cidr: 192.168.195.0/24
+
+noise_users:
+  - laura.lopez
+  - carlos.ruiz
+  - maria.gonzalez
+  - pedro.sanz
+
+domain_admin_password: "CHANGE_ME"

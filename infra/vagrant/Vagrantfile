@@ -1,0 +1,117 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+
+Vagrant.configure("2") do |config|
+  # Desactiva la consulta de actualizaciones en cada arranque (util para
+  # copias locales/.box fijadas y ante el cierre del registro publico HCP Vagrant)
+  config.vm.box_check_update = false
+
+  # Desactiva la carpeta compartida /vagrant por defecto para aislar el entorno
+  config.vm.synced_folder ".", "/vagrant", disabled: true
+
+  config.vm.provider "virtualbox" do |vb|
+    # Quitamos GUI para ahorrar recursos
+    vb.gui = false
+    # Clones enlazados sobre box base para acelerar recreaciones y ahorrar disco
+    vb.linked_clone = true
+  end
+
+  # --- 1/6 WEB-LNX01 (DMZ, 10.10.10.0/24) ---
+  config.vm.define "WEB-LNX01" do |node|
+    # Nombre de la box en 'vagrant box list' (o via variable TFG_BOX_UBUNTU22)
+    node.vm.box = ENV.fetch("TFG_BOX_UBUNTU22", "tfg/ubuntu22")
+    # Nombre de host dentro del sistema operativo invitado
+    node.vm.hostname = "WEB-LNX01"
+
+    # Interfaz de gestion y telemetria (Host-Only sin DHCP; nic2 tras NAT de Vagrant)
+    node.vm.network "private_network",
+      ip: "192.168.195.40",
+      netmask: "255.255.255.0",
+      name: "VirtualBox Host-Only Ethernet Adapter"
+
+    # Red interna aislada de la DMZ para el trafico del laboratorio
+    node.vm.network "private_network",
+      ip: "10.10.10.10",
+      netmask: "255.255.255.0",
+      virtualbox__intnet: "intnet_dmz"
+
+    # Hardware asignado al nodo piloto en VirtualBox
+    node.vm.provider "virtualbox" do |vb|
+      vb.name = "tfg-ad-WEB-LNX01"
+      vb.cpus = 1
+      vb.memory = 1024
+    end
+  end
+
+  # --- 2/6 RTR01 (Enrutador / firewall entre las 4 redes intnet_*) ---
+  config.vm.define "RTR01" do |node|
+    # Reutiliza la box oficial local tfg/ubuntu22 (sin nuevas descargas)
+    node.vm.box = ENV.fetch("TFG_BOX_UBUNTU22", "tfg/ubuntu22")
+    node.vm.hostname = "RTR01"
+
+    # nic2: gestion y telemetria (Host-Only sin DHCP; nic1 es NAT de Vagrant)
+    node.vm.network "private_network",
+      ip: "192.168.195.254",
+      netmask: "255.255.255.0",
+      name: "VirtualBox Host-Only Ethernet Adapter"
+
+    # nic3: red interna DMZ (10.10.10.0/24)
+    node.vm.network "private_network",
+      ip: "10.10.10.1",
+      netmask: "255.255.255.0",
+      virtualbox__intnet: "intnet_dmz"
+
+    # nic4: red interna corporativa (10.10.20.0/24)
+    node.vm.network "private_network",
+      ip: "10.10.20.1",
+      netmask: "255.255.255.0",
+      virtualbox__intnet: "intnet_corp"
+
+    # nic5: red interna core de Active Directory (10.10.30.0/24)
+    node.vm.network "private_network",
+      ip: "10.10.30.1",
+      netmask: "255.255.255.0",
+      virtualbox__intnet: "intnet_core"
+
+    # nic6: red interna externa donde se aisla ATK01 (10.10.99.0/24)
+    node.vm.network "private_network",
+      ip: "10.10.99.1",
+      netmask: "255.255.255.0",
+      virtualbox__intnet: "intnet_ext"
+
+    # Hardware asignado a RTR01 en VirtualBox (1024 MB para Ubuntu 22.04)
+    node.vm.provider "virtualbox" do |vb|
+      vb.name = "tfg-ad-RTR01"
+      vb.cpus = 1
+      vb.memory = 1024
+    end
+  end
+
+  # --- 3/6 ATK01 (Atacante Kali Linux en red externa intnet_ext) ---
+  config.vm.define "ATK01" do |node|
+    # Box oficial de Kali en local (o via variable TFG_BOX_KALI)
+    node.vm.box = ENV.fetch("TFG_BOX_KALI", "kalilinux/rolling")
+    # Nombre de host dentro del sistema invitado
+    node.vm.hostname = "ATK01"
+
+    # nic2: gestion y telemetria (Host-Only sin DHCP; nic1 es NAT de Vagrant)
+    node.vm.network "private_network",
+      ip: "192.168.195.50",
+      netmask: "255.255.255.0",
+      name: "VirtualBox Host-Only Ethernet Adapter"
+
+    # nic3: red interna externa aislada (10.10.99.0/24, unico acceso hacia RTR01)
+    node.vm.network "private_network",
+      ip: "10.10.99.10",
+      netmask: "255.255.255.0",
+      virtualbox__intnet: "intnet_ext"
+
+    # Hardware asignado a ATK01 en VirtualBox (2 vCPU, 2048 MB de RAM)
+    node.vm.provider "virtualbox" do |vb|
+      vb.name = "tfg-ad-ATK01"
+      vb.cpus = 2
+      vb.memory = 2048
+    end
+  end
+
+end

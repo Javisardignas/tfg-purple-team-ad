@@ -40,3 +40,8 @@ vault_pass.txt
 # 3. Ignorar estado y boxes locales de Vagrant
 .vagrant/
 *.box
+win10-metadata.json
+*.vdi
+*.vmdk
+*.vhd
+*.ova

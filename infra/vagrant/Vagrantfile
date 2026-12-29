@@ -20,6 +20,8 @@ Vagrant.configure("2") do |config|
   config.vm.define "WEB-LNX01" do |node|
     # Nombre de la box en 'vagrant box list' (o via variable TFG_BOX_UBUNTU22)
     node.vm.box = ENV.fetch("TFG_BOX_UBUNTU22", "tfg/ubuntu22")
+    # Version "0" al ser box local importada sin metadata de registro publico
+    node.vm.box_version = "0"
     # Nombre de host dentro del sistema operativo invitado
     node.vm.hostname = "WEB-LNX01"
 
@@ -47,6 +49,8 @@ Vagrant.configure("2") do |config|
   config.vm.define "RTR01" do |node|
     # Reutiliza la box oficial local tfg/ubuntu22 (sin nuevas descargas)
     node.vm.box = ENV.fetch("TFG_BOX_UBUNTU22", "tfg/ubuntu22")
+    # Version "0" al ser box local importada sin metadata de registro publico
+    node.vm.box_version = "0"
     node.vm.hostname = "RTR01"
 
     # nic2: gestion y telemetria (Host-Only sin DHCP; nic1 es NAT de Vagrant)
@@ -91,6 +95,8 @@ Vagrant.configure("2") do |config|
   config.vm.define "ATK01" do |node|
     # Box oficial de Kali en local (o via variable TFG_BOX_KALI)
     node.vm.box = ENV.fetch("TFG_BOX_KALI", "kalilinux/rolling")
+    # Version exacta respaldada en C:\vagrant-boxes\kali-rolling-2026.2.0.box
+    node.vm.box_version = "2026.2.0"
     # Nombre de host dentro del sistema invitado
     node.vm.hostname = "ATK01"
 
@@ -114,4 +120,102 @@ Vagrant.configure("2") do |config|
     end
   end
 
+  # --- 4/6 DC01 (Controlador de Dominio corp.local) ---
+  config.vm.define "DC01" do |node|
+    node.vm.box = ENV.fetch("TFG_BOX_WIN2022", "gusztavvargadr/windows-server-2022-standard-core")
+    # Fija la compilacion exacta respaldada en local y su registro propio (sin afectar a Linux)
+    node.vm.box_version = "2611.0.0"
+    node.vm.box_server_url = "https://registry.vagrant.gusztavvargadr.me"
+    # Configuracion de SO invitado y comunicador WinRM para Vagrant
+    node.vm.guest = :windows
+    node.vm.hostname = "DC01"
+    node.vm.communicator = "winrm"
+    node.winrm.username = "vagrant"
+    node.winrm.password = "vagrant"
+    # Amplia el tiempo de arranque por si VirtualBox corre en modo NEM (WSL2/Hyper-V activo)
+    node.vm.boot_timeout = 600
+
+    # nic2: gestion y telemetria (Host-Only sin DHCP; nic1 es NAT de Vagrant)
+    node.vm.network "private_network",
+      ip: "192.168.195.10",
+      netmask: "255.255.255.0",
+      name: "VirtualBox Host-Only Ethernet Adapter"
+
+    # nic3: red interna core aislada (10.10.30.0/24)
+    node.vm.network "private_network",
+      ip: "10.10.30.10",
+      netmask: "255.255.255.0",
+      virtualbox__intnet: "intnet_core"
+
+    node.vm.provider "virtualbox" do |vb|
+      vb.name = "tfg-ad-DC01"
+      vb.cpus = 3
+      vb.memory = 3072
+    end
+  end
+
+  # --- 5/6: SRV01 (Servidor miembro: AD CS, SMB y MSSQL) ---
+  config.vm.define "SRV01" do |node|
+    node.vm.box = ENV.fetch("TFG_BOX_WIN2022", "gusztavvargadr/windows-server-2022-standard-core")
+    node.vm.box_version = "2611.0.0"
+    node.vm.box_server_url = "https://registry.vagrant.gusztavvargadr.me"
+    node.vm.guest = :windows
+    node.vm.hostname = "SRV01"
+    node.vm.communicator = "winrm"
+    node.winrm.username = "vagrant"
+    node.winrm.password = "vagrant"
+    node.vm.boot_timeout = 600
+
+    # nic2: gestion y telemetria (Host-Only sin DHCP; nic1 es NAT de Vagrant)
+    node.vm.network "private_network",
+      ip: "192.168.195.20",
+      netmask: "255.255.255.0",
+      name: "VirtualBox Host-Only Ethernet Adapter"
+
+    # nic3: red interna core de Active Directory (10.10.30.0/24)
+    node.vm.network "private_network",
+      ip: "10.10.30.20",
+      netmask: "255.255.255.0",
+      virtualbox__intnet: "intnet_core"
+
+    node.vm.provider "virtualbox" do |vb|
+      vb.name = "tfg-ad-SRV01"
+      vb.cpus = 3
+      vb.memory = 3072
+    end
+  end
+
+  # --- 6/6: WS01 (Estacion cliente Windows 10 Enterprise en intnet_corp) ---
+  config.vm.define "WS01" do |node|
+    node.vm.box = ENV.fetch("TFG_BOX_WIN10", "gusztavvargadr/windows-10")
+    # Fija la compilacion 22H2 Enterprise importada via win10-metadata.json y su registro propio
+    node.vm.box_version = "2511.0.0"
+    node.vm.box_server_url = "https://registry.vagrant.gusztavvargadr.me"
+    # Configuracion de SO invitado y comunicador WinRM para Vagrant
+    node.vm.guest = :windows
+    node.vm.hostname = "WS01"
+    node.vm.communicator = "winrm"
+    node.winrm.username = "vagrant"
+    node.winrm.password = "vagrant"
+    # Amplia el tiempo de arranque por si VirtualBox corre en modo NEM (WSL2/Hyper-V activo)
+    node.vm.boot_timeout = 900
+
+    # nic2: gestion y telemetria (Host-Only sin DHCP; nic1 es NAT de Vagrant)
+    node.vm.network "private_network",
+      ip: "192.168.195.30",
+      netmask: "255.255.255.0",
+      name: "VirtualBox Host-Only Ethernet Adapter"
+
+    # nic3: red interna corporativa (10.10.20.0/24)
+    node.vm.network "private_network",
+      ip: "10.10.20.10",
+      netmask: "255.255.255.0",
+      virtualbox__intnet: "intnet_corp"
+
+    node.vm.provider "virtualbox" do |vb|
+      vb.name = "tfg-ad-WS01"
+      vb.cpus = 1
+      vb.memory = 3072
+    end
+  end
 end

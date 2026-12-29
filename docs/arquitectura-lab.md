@@ -1,81 +1,85 @@
 # Arquitectura y Topología del Laboratorio (M1)
 
-Este documento constituye el plano técnico completo del laboratorio de Active Directory (`corp.local`) tipo GOAD para la plataforma de *Purple Teaming*. Define la infraestructura virtualizada, el inventario de nodos, la segmentación de red, el catálogo de vulnerabilidades reproducibles y el perfil de tráfico benigno que generará el simulador de ruido.
+Este documento constituye el plano técnico completo del laboratorio de Active Directory (`corp.local`) tipo GOAD para la plataforma de *Purple Teaming*. Define la infraestructura virtualizada (ya implementada), el inventario de nodos, la segmentación de red, el catálogo de vulnerabilidades reproducibles y el perfil de tráfico benigno.
 
 ---
 
 ## 1. Hipervisor, Proveedor y Stack de Automatización (IaC)
 
-- **Equipo anfitrión:** Estación de trabajo de escritorio con **32 GB de RAM**, CPU x86_64 multinúcleo con virtualización hardware (VT-x/AMD-V) y almacenamiento SSD.
-- **Hipervisor:** Oracle VM VirtualBox 7.0.12 (licencia abierta GPLv3).
-- **Provisión de infraestructura:** **Terraform** (`v1.17.3`, requiere `>= 1.4`) mediante el recurso nativo **`terraform_data` + `VBoxManage`** (encapsulado en scripts PowerShell en `infra/terraform/modules/vbox_vm/scripts/`) y `triggers_replace` para recrear la VM si cambia algún parámetro en `terraform.tfvars`.
-  - *Motivo del descarte de proveedores comunitarios:* `terra-farm/virtualbox` (`0.2.2-alpha.1`) ignora `status = "poweroff"` y falla en `guestproperty` sin DHCP ni *Guest Additions*; `eran132/virtualbox` (`2.1.1`) falla al instalarse en Windows (`provider binary not found`).
-  - *Limitación actual / Issue #5:* `terraform_data` compara `tfvars` contra `terraform.tfstate` (no contra cambios manuales en VirtualBox) y actualmente solo genera los chasis de las VMs; el mecanismo de disco, SO base e IP estática sin DHCP (Packer + `clonevm`, Vagrant o instalación desatendida) se concretará en la Issue #5.
-- **Configuración y aprovisionamiento:** **Ansible** (WinRM para nodos Windows y SSH para nodos Linux) para enrutamiento/firewall en `RTR01`, promoción de AD, despliegue de Sysmon, envío de logs, inyección modular de debilidades, preparación de `ATK01` y simulador de ruido.
+- **Equipo anfitrión de desarrollo:** Estación de trabajo de escritorio con **32 GB de RAM**, CPU x86_64 multinúcleo con virtualización hardware (VT-x/AMD-V) y almacenamiento SSD/NVMe local.
+- **Requisitos mínimos del anfitrión:** **24 GB de RAM** (16 GB resulta insuficiente con las 6 VMs activas), CPU x86_64 con VT-x/AMD-V y **6+ núcleos físicos**, SSD local y despliegue escalonado por tandas bajo Hyper-V/WSL2.
+- **Hipervisor:** Oracle VM VirtualBox **7.2.x** (licencia abierta GPLv3).
+- **Provisión de infraestructura (implementado):** **Vagrant** (`infra/vagrant/Vagrantfile`) con el proveedor `virtualbox`, clones enlazados (`linked_clone = true`) y 4 *boxes* base respaldadas localmente en `C:\vagrant-boxes\`:
+  - `tfg/ubuntu22` (Ubuntu Server 22.04.5 LTS)
+  - `kalilinux/rolling` (Kali Linux)
+  - `gusztavvargadr/windows-server-2022-standard-core` (Windows Server 2022 Standard Core Evaluation)
+  - `gusztavvargadr/windows-10` con catálogo local `win10-metadata.json` (Windows 10 Enterprise Evaluation 22H2)
+  - *Evolución desde la fase inicial:* inicialmente se evaluó **Terraform** (`terraform_data` + `VBoxManage`, tras descartar `terra-farm/virtualbox` `0.2.2-alpha.1` y `eran132/virtualbox` `2.1.1`). Se migró a **Vagrant** para resolver de forma directa y reproducible la provisión de imágenes con SO, *Guest Additions*, discos, clones enlazados y red estática sin DHCP.
+- **Configuración y aprovisionamiento:** **Ansible** (`ansible-core 2.20`) ejecutado desde **WSL2 (Ubuntu)** con `pywinrm` (`ansible.windows 3.3.0`, `community.windows 3.1.0`) para WinRM en Windows y OpenSSH en Linux.
+- **Despliegue escalonado (modo NEM):** Con WSL2/Hyper-V activo, VirtualBox opera en modo NEM (`WinHvPlatform.dll`). Para evitar contención de CPU/E/S y bloqueos de reloj (`vmmDevHeartbeatFlatlinedTimer`), el encendido se realiza en tandas (véase `infra/README.md`). El fallo UEFI `EFI: debug point DXE_AP` de VirtualBox 7.2.x con `2 vCPUs` se mitiga usando `3 vCPUs` en `DC01`/`SRV01` y `1 vCPU` en `WS01`.
 
 ---
 
-## 2. Inventario de Nodos y Recursos Hardware
+## 2. Inventario de Nodos y Recursos Hardware (implementado)
 
-| Nodo | Rol en el Laboratorio | Sistema Operativo / Entorno | vCPUs | RAM | Disco (VDI dinámico) |
+| Nodo | Rol en el Laboratorio | Sistema Operativo / *Box* | vCPUs | RAM | Disco (techo VDI dinámico est.) |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| **`DC01`** | Controlador de Dominio (`corp.local`), DNS integrado, Kerberos KDC, LDAP, GPO | Windows Server 2022 Standard | 2 | 3 GB | 45 GB |
-| **`SRV01`** | Servidor miembro: AD CS (certificados), recurso SMB corporativo y servicio MSSQL | Windows Server 2022 Standard | 2 | 3 GB | 45 GB |
-| **`WS01`** | Estación cliente corporativa unida al dominio (`corp.local`), Sysmon y tráfico benigno | Windows 10 Pro (22H2) | 1 | 2 GB | 40 GB |
-| **`WEB-LNX01`** | Servidor Linux en DMZ (aplicación web interna y pivote Linux -> Windows) | Ubuntu Server 22.04 LTS | 1 | 1 GB | 20 GB |
-| **`ATK01`** | Nodo atacante externo aislado detrás de `RTR01` (ejecución de cadenas de ataque) | Kali Linux (base Debian 64-bit) | 2 | 2 GB | 30 GB |
-| **`RTR01`** | Enrutador y cortafuegos virtual entre las 4 subredes `intnet` (IP forwarding + `nftables`) | Alpine Linux 3.x (sin GUI) | 1 | 0,5 GB | 4 GB |
-| **Orquestador / SIEM** | CLI de orquestación (Terraform + Ansible) y stack SIEM + Dashboard | Host Windows (32 GB) + Docker / Python | — | ~2 GB (Docker) | — |
-| **Total VMs** | **6 Máquinas Virtuales** | — | **9** | **11,5 GB** | **184 GB** |
+| **`DC01`** | Controlador de Dominio (`corp.local`), DNS integrado, Kerberos KDC, LDAP, GPO | Windows Server 2022 Standard Core Eval (`10.0.20348`, 180 días) | 3 | 3 GB | 45 GB |
+| **`SRV01`** | Servidor miembro: AD CS (certificados), recurso SMB corporativo y servicio MSSQL | Windows Server 2022 Standard Core Eval (`10.0.20348`, 180 días) | 3 | 3 GB | 45 GB |
+| **`WS01`** | Estación cliente corporativa unida al dominio (`corp.local`), Sysmon y tráfico benigno | Windows 10 Enterprise Eval 22H2 (`10.0.19041.6456`, 90 días) | 1 | 3 GB | 40 GB |
+| **`WEB-LNX01`** | Servidor Linux en DMZ (aplicación web interna y pivote Linux -> Windows) | Ubuntu Server 22.04.5 LTS (`tfg/ubuntu22`, Python `3.10`) | 1 | 1 GB | 20 GB |
+| **`ATK01`** | Nodo atacante externo aislado detrás de `RTR01` (ejecución de cadenas de ataque) | Kali Linux (`kalilinux/rolling`, Python `3.13`) | 2 | 2 GB | 30 GB |
+| **`RTR01`** | Enrutador y cortafuegos virtual entre las 4 subredes `intnet` (IP forwarding + `nftables`, `systemd`) | Ubuntu Server 22.04.5 LTS (`tfg/ubuntu22`, Python `3.10`) | 1 | 1 GB | Según *box* Ubuntu |
+| **Total VMs** | **6 Máquinas Virtuales** | — | **11** | **13 GB** | **~184 GB+** |
 
 ---
 
 ## 3. Diagrama de Red y Segmentación Aislada
 
 ```text
-PC ANFITRION (Windows, 32 GB RAM) — [Orquestador (Terraform/Ansible/CLI) + SIEM]
+PC ANFITRION (Windows, 32 GB RAM) — [Orquestador (Vagrant) + WSL2 (Ansible)]
 IP Gestion (Host-Only): 192.168.195.1
  |
  |  Plano de Gestion y Telemetria (Host-Only: 192.168.195.0/24, DHCP desactivado)
  |
- +-- DC01      (192.168.195.10)  |  intnet_core: 10.10.30.10/24  (GW: 10.10.30.1)
- +-- SRV01     (192.168.195.20)  |  intnet_core: 10.10.30.20/24  (GW: 10.10.30.1)
- +-- WS01      (192.168.195.30)  |  intnet_corp: 10.10.20.10/24  (GW: 10.10.20.1)
- +-- WEB-LNX01 (192.168.195.40)  |  intnet_dmz:  10.10.10.10/24  (GW: 10.10.10.1)
- +-- ATK01     (192.168.195.50)  |  intnet_ext:  10.10.99.10/24  (GW: 10.10.99.1, ruta 10.10.0.0/16)
- +-- RTR01     (192.168.195.254) |  Enrutamiento inter-subred (firewall nftables):
-                                    - eth1 (intnet_dmz):  10.10.10.1/24
-                                    - eth2 (intnet_corp): 10.10.20.1/24
-                                    - eth3 (intnet_core): 10.10.30.1/24
-                                    - eth4 (intnet_ext):  10.10.99.1/24
+ +-- DC01      (Ethernet 2: 192.168.195.10)  |  Ethernet 3 (intnet_core): 10.10.30.10/24  (GW: 10.10.30.1)
+ +-- SRV01     (Ethernet 2: 192.168.195.20)  |  Ethernet 3 (intnet_core): 10.10.30.20/24  (GW: 10.10.30.1)
+ +-- WS01      (Ethernet 2: 192.168.195.30)  |  Ethernet 3 (intnet_corp): 10.10.20.10/24  (GW: 10.10.20.1)
+ +-- WEB-LNX01 (enp0s8:     192.168.195.40)  |  enp0s9     (intnet_dmz):  10.10.10.10/24  (GW: 10.10.10.1)
+ +-- ATK01     (eth1:       192.168.195.50)  |  eth2       (intnet_ext):  10.10.99.10/24  (GW: 10.10.99.1, ruta 10.10.0.0/16)
+ +-- RTR01     (enp0s8:     192.168.195.254) |  Enrutamiento inter-subred (nftables + systemd):
+- enp0s9  (intnet_dmz):  10.10.10.1/24
+- enp0s10 (intnet_corp): 10.10.20.1/24
+- enp0s16 (intnet_core): 10.10.30.1/24
+- enp0s17 (intnet_ext):  10.10.99.1/24
 
 Flujo de ataque simulado (sin atravesar la red de gestion Host-Only):
 ATK01 (intnet_ext: 10.10.99.10) ---> RTR01 (nftables) ---> WEB-LNX01 (intnet_dmz: 10.10.10.10) ---> ...
 ```
 
 ### Criterios de aislamiento
-1. **Servidor DHCP de VirtualBox desactivado** en todas las redes; direccionamiento 100 % estático.
-2. **Sin salida directa a Internet** en las redes internas `intnet_*` durante la ejecución de pruebas.
-3. **Separación de planos:** `192.168.195.0/24` (*Host-Only*) se dedica exclusivamente a gestión (Ansible/WinRM/SSH, control del orquestador) y envío de telemetría hacia `192.168.195.1`. El atacante `ATK01` no dispone de puerta de enlace ni DNS en la interfaz *Host-Only*; todo ataque sale por `intnet_ext` (`10.10.99.10`) atravesando `RTR01`.
-4. **Política base de filtrado en `RTR01` (`nftables`):** desde `intnet_ext` (`10.10.99.10`) solo se permite alcanzar los puertos expuestos de `WEB-LNX01` (`10.10.10.10` en `intnet_dmz`), bloqueando el acceso directo a `intnet_corp` e `intnet_core`. *(Nota: la 5.ª tarjeta de red de `RTR01` —`nic5` / `intnet_ext`— se configura mediante `VBoxManage`, que admite hasta 8 adaptadores aunque la interfaz gráfica muestre 4.)*
+1. **Servidor DHCP de VirtualBox desactivado** en *Host-Only*; direccionamiento estático en las interfaces de gestión y `intnet_*`.
+2. **Sin salida directa a Internet en `intnet_*`:** las 4 subredes internas carecen de NAT directo.
+3. **Separación de planos:** `192.168.195.0/24` (*Host-Only*) se dedica exclusivamente a gestión (Ansible/WinRM/SSH) y futura telemetría hacia `192.168.195.1`.
+4. **Política base de filtrado en `RTR01` (`nftables`, pendiente de aprovisionar con Ansible):** desde `intnet_ext` (`10.10.99.10`) solo se permitirá alcanzar los puertos expuestos de `WEB-LNX01` (`10.10.10.10`), bloqueando el acceso directo a `intnet_corp` e `intnet_core`.
 
 ---
 
-## 4. Plan de Direccionamiento IP Estático
+## 4. Plan de Direccionamiento IP Estático (implementado)
 
-| Nodo | Adaptador 1 (Gestión *Host-Only*) | Adaptador(es) de Red Interna (`intnet`) | Máscara | Puerta de Enlace | DNS Primario |
-| :--- | :--- | :--- | :---: | :---: | :---: |
-| **Orquestador / SIEM (Host)** | `192.168.195.1` | — | `/24` | — | — |
-| **`DC01`** | `192.168.195.10` | `10.10.30.10` (`intnet_core`) | `/24` | `10.10.30.1` | `127.0.0.1` |
-| **`SRV01`** | `192.168.195.20` | `10.10.30.20` (`intnet_core`) | `/24` | `10.10.30.1` | `10.10.30.10` |
-| **`WS01`** | `192.168.195.30` | `10.10.20.10` (`intnet_corp`) | `/24` | `10.10.20.1` | `10.10.30.10` |
-| **`WEB-LNX01`** | `192.168.195.40` | `10.10.10.10` (`intnet_dmz`) | `/24` | `10.10.10.1` | `10.10.30.10` |
-| **`ATK01`** | `192.168.195.50` | `10.10.99.10` (`intnet_ext`) | `/24` | `10.10.99.1` *(ruta `10.10.0.0/16`)* | — |
-| **`RTR01`** | `192.168.195.254` | `10.10.10.1` (`intnet_dmz`)<br>`10.10.20.1` (`intnet_corp`)<br>`10.10.30.1` (`intnet_core`)<br>`10.10.99.1` (`intnet_ext`) | `/24` | — | — |
+| Nodo | Adaptador 1 (NAT Vagrant) | Adaptador 2 (Gestión *Host-Only*) | Adaptador(es) de Red Interna (`intnet_*`) | Máscara | Puerta de Enlace (interna) | DNS Primario (objetivo) |
+| :--- | :--- | :--- | :--- | :---: | :---: | :---: |
+| **Anfitrión** | — | `192.168.195.1` | — | `/24` | — | — |
+| **`DC01`** | `Ethernet` (`10.0.2.15`) | `Ethernet 2` (`192.168.195.10`) | `Ethernet 3`: `10.10.30.10` (`intnet_core`) | `/24` | `10.10.30.1` | `127.0.0.1` |
+| **`SRV01`** | `Ethernet` (`10.0.2.15`) | `Ethernet 2` (`192.168.195.20`) | `Ethernet 3`: `10.10.30.20` (`intnet_core`) | `/24` | `10.10.30.1` | `10.10.30.10` |
+| **`WS01`** | `Ethernet` (`10.0.2.15`) | `Ethernet 2` (`192.168.195.30`) | `Ethernet 3`: `10.10.20.10` (`intnet_corp`) | `/24` | `10.10.20.1` | `10.10.30.10` |
+| **`WEB-LNX01`** | `enp0s3` (`10.0.2.15`) | `enp0s8` (`192.168.195.40`) | `enp0s9`: `10.10.10.10` (`intnet_dmz`) | `/24` | `10.10.10.1` | `10.10.30.10` |
+| **`ATK01`** | `eth0` (`10.0.2.15`) | `eth1` (`192.168.195.50`) | `eth2`: `10.10.99.10` (`intnet_ext`) | `/24` | `10.10.99.1` *(ruta `10.10.0.0/16`)* | — |
+| **`RTR01`** | `enp0s3` (`10.0.2.15`) | `enp0s8` (`192.168.195.254`) | `enp0s9`: `10.10.10.1` (`intnet_dmz`)<br>`enp0s10`: `10.10.20.1` (`intnet_corp`)<br>`enp0s16`: `10.10.30.1` (`intnet_core`)<br>`enp0s17`: `10.10.99.1` (`intnet_ext`) | `/24` | — | — |
 
 ---
 
-## 5. Catálogo de las 4 Debilidades Reproducibles de Active Directory
+## 5. Catálogo de las 4 Debilidades Reproducibles de Active Directory (diseño objetivo)
 
 | ID | Debilidad | Nodo / Objeto | Configuración Inyectada por Ansible | MITRE ATT&CK | Telemetría Clave |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -86,7 +90,7 @@ ATK01 (intnet_ext: 10.10.99.10) ---> RTR01 (nftables) ---> WEB-LNX01 (intnet_dmz
 
 ---
 
-## 6. Perfil de Tráfico Benigno (Simulador de Ruido)
+## 6. Perfil de Tráfico Benigno (Simulador de Ruido — diseño objetivo)
 
 Cuentas estándar: `laura.lopez`, `carlos.ruiz`, `maria.gonzalez`, `pedro.sanz` (perfiles de intensidad `low`, `medium`, `high` con registro *ground truth* en JSON).
 

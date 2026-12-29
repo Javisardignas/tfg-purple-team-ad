@@ -36,3 +36,12 @@ vault_pass.txt
 # 2. Permitir explícitamente los PDFs finales de la memoria y anexos
 !docs/memoria.pdf
 !docs/anexos.pdf
+
+# 3. Ignorar estado y boxes locales de Vagrant
+.vagrant/
+*.box
+win10-metadata.json
+*.vdi
+*.vmdk
+*.vhd
+*.ova

@@ -14,7 +14,7 @@ Requisitos previos, topología de red, procedimiento de despliegue en tandas y g
 | **CPU** | x86_64 con VT-x / AMD-V y **6+ núcleos físicos** *(con 4 núcleos / 8 hilos funcionará, pero más lento y exigiendo arranque en tandas)* | 6–8 núcleos físicos / 12–16 hilos o más |
 | **RAM** | **24 GB** para las 6 VMs + SO anfitrión y WSL2 *(16 GB resulta insuficiente con todo levantado)* | **32 GB** |
 | **Almacenamiento** | SSD/NVMe local (fuera de Google Drive / OneDrive) para *boxes* `.box`, clones enlazados y copias locales | SSD/NVMe local con ~200 GB libres *(discos dinámicos + respaldos en `C:\vagrant-boxes\`)* |
-| **Hipervisor** | Oracle VM VirtualBox **7.2.x** con `VBoxManage` en `PATH` *(validado con `7.2.4`)* | VirtualBox 7.2.x |
+| **Hipervisor** | Oracle VM VirtualBox **7.2.24 (r175303)** con `VBoxManage` en `PATH` | VirtualBox 7.2.24 (r175303) |
 | **Provisión** | **Vagrant** con soporte de clones enlazados (`linked_clone = true`) | Igual |
 | **Ansible (WSL2)** | `ansible-core` (`2.20`), `python3-winrm` (`pywinrm`), colecciones `ansible.windows` (`3.3.0`) y `community.windows` (`3.1.0`), cliente OpenSSH | Igual |
 | **Red virtual** | Adaptador *Host-Only* `192.168.195.1/24` con servidor DHCP de VirtualBox **desactivado** (`Enabled: No`) | Igual |
@@ -157,11 +157,11 @@ ansible windows -m ansible.windows.win_ping \
 
 ---
 
-## 6. Incidencias conocidas y soluciones (VirtualBox 7.2.x + WSL2)
+## 6. Incidencias conocidas y soluciones (VirtualBox 7.2.24 (r175303) + WSL2)
 
 | Síntoma / Incidencia | Causa | Solución |
 | :--- | :--- | :--- |
-| Pantalla negra parada en `EFI: debug point DXE_AP` | Regresión UEFI de VirtualBox 7.2.x al arrancar Windows con **exactamente `2 vCPUs`** bajo NEM | Evitar `vb.cpus = 2` en VMs Windows: usar `3` en `DC01`/`SRV01` y `1` en `WS01` |
+| Pantalla negra parada en `EFI: debug point DXE_AP` | Regresión UEFI de VirtualBox 7.2.24 (r175303) al arrancar Windows con **exactamente `2 vCPUs`** bajo NEM | Evitar `vb.cpus = 2` en VMs Windows: usar `3` en `DC01`/`SRV01` y `1` en `WS01` |
 | `WS01` congelada en *Getting ready* o `vmmDevHeartbeatFlatlinedTimer` | Contención de CPU/E/S y relojes en modo NEM con varias VMs activas y 2 GB de RAM | Ejecutar `WS01` sola en el primer arranque con `1 vCPU / 3072 MB`, en modo *headless* |
 | Error `The computer restarted unexpectedly...` en `WS01` | Apagado forzado (`vagrant halt -f`) durante la fase inicial de instalación | Recrear el clon limpio: `vagrant destroy -f WS01 && vagrant up WS01` |
 | `another process is already executing an action` | Proceso `vagrant`/`ruby` huérfano reteniendo el bloqueo tras cancelar un comando | Revisar con `Get-Process vagrant, ruby`, finalizarlo y verificar que no quede ningún archivo `*lock*` residual |

@@ -1,10 +1,129 @@
 \apendice{Especificación de diseño}
 
 \section{Introducción}
+Este apéndice recoge el diseño arquitectónico del laboratorio de Active Directory (\ruta{corp.local}) sobre el que operará la plataforma de \textit{Purple Teaming}. En el estado actual del hito M1, la infraestructura virtualizada de seis nodos, las cuatro \textit{boxes} respaldadas y el direccionamiento IP estático están implementados mediante Vagrant; la configuración interna de \ruta{nftables}, el aprovisionamiento del dominio, las cuatro debilidades reproducibles y el simulador de tráfico benigno corresponden al diseño objetivo, actualmente en fase de esqueleto en Ansible (roles con \ruta{.gitkeep} y tareas \ruta{debug} en \ruta{site.yml}).
 
 \section{Diseño de datos}
+% Pendiente de M3: diagrama E/R, esquema relacional y diccionario de datos del almacenamiento del motor SIEM propio, esquema normalizado (ECS/OCSF) y formato de sesiones de evaluación.
+El modelo de persistencia de eventos, alertas y sesiones de evaluación se incorporará en esta sección al completar el diseño e implementación del motor SIEM en el hito M3.
 
 \section{Diseño arquitectónico}
+\subsection{Inventario de nodos y recursos}
+El entorno está compuesto por seis máquinas virtuales —el conjunto mínimo que permite simular pivoteo Linux a Windows, segmentación mediante cortafuegos, servicios AD~CS separados del controlador de dominio y ruido realista de usuario— con un total de \textbf{11~vCPUs} y \textbf{13~GB de RAM} (Tabla~\ref{tabla:inventario_vms}).
+
+\begin{table}[!htbp]
+  \centering
+  \scriptsize
+  \rowcolors{2}{gray!35}{}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{p{1.8cm} p{3.6cm} p{4.0cm} c c p{1.3cm}}
+    \toprule
+    Nodo & Rol en el laboratorio & SO / \textit{Box} base & vCPUs & RAM & Disco* \\
+    \otoprule
+    \ruta{DC01} & Controlador de dominio (\ruta{corp.local}), DNS, KDC, LDAP, GPO & Windows Server 2022 Core Eval (\ruta{10.0.20348.2110}, \textit{box} \ruta{2611.0.0}, 180~días) & 3 & 3~GB & 45~GB \\
+    \ruta{SRV01} & Servidor miembro: AD~CS, SMB corporativo y MSSQL & Windows Server 2022 Core Eval (\ruta{10.0.20348.2110}, \textit{box} \ruta{2611.0.0}, 180~días) & 3 & 3~GB & 45~GB \\
+    \ruta{WS01} & Estación cliente unida al dominio, Sysmon y tráfico benigno & Windows 10 Enterprise Eval 22H2 (\ruta{10.0.19041.6456}, \textit{box} \ruta{2511.0.0}, 90~días) & 1 & 3~GB & 40~GB \\
+    \ruta{WEB-LNX01} & Servidor web en DMZ (pivote Linux $\rightarrow$ Windows) & Ubuntu Server 22.04.5 LTS (\ruta{tfg/ubuntu22}, Python~3.10) & 1 & 1~GB & 20~GB \\
+    \ruta{ATK01} & Nodo atacante externo aislado tras \ruta{RTR01} & Kali Linux (\ruta{kalilinux/rolling} \ruta{2026.2.0}, Python~3.13) & 2 & 2~GB & 30~GB \\
+    \ruta{RTR01} & Enrutador/cortafuegos entre subredes (\ruta{nftables} + \ruta{systemd}) & Ubuntu Server 22.04.5 LTS (\ruta{tfg/ubuntu22}, Python~3.10) & 1 & 1~GB & Según \textit{box} \\
+    \textbf{Total} & \textbf{6 máquinas virtuales} & --- & \textbf{11} & \textbf{13~GB} & \textbf{$\sim$184~GB+} \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.15cm}
+
+  {\scriptsize *~Techo estimado de disco VDI dinámico.}
+  \caption{Inventario de máquinas virtuales y asignación de recursos (implementado).}
+  \label{tabla:inventario_vms}
+\end{table}
+\FloatBarrier
+
+\subsection{Segmentación de red y direccionamiento IP estático}
+La arquitectura separa el plano de gestión y telemetría (\textit{Host-Only} \ruta{192.168.195.0/24}, con el servidor DHCP de VirtualBox desactivado) de cuatro redes internas aisladas (\ruta{intnet\_*}), carentes de salida directa a Internet:
+\begin{itemize}
+    \item \textbf{\ruta{intnet\_ext} (\ruta{10.10.99.0/24}):} segmenta al atacante externo (\ruta{ATK01}).
+    \item \textbf{\ruta{intnet\_dmz} (\ruta{10.10.10.0/24}):} aloja el servidor web expuesto (\ruta{WEB-LNX01}).
+    \item \textbf{\ruta{intnet\_corp} (\ruta{10.10.20.0/24}):} ubica la estación cliente corporativa (\ruta{WS01}).
+    \item \textbf{\ruta{intnet\_core} (\ruta{10.10.30.0/24}):} protege los servidores críticos (\ruta{DC01} y \ruta{SRV01}).
+\end{itemize}
+
+Como política objetivo de filtrado en \ruta{RTR01}, desde \ruta{intnet\_ext} únicamente se permitirá alcanzar los puertos expuestos de \ruta{WEB-LNX01}, bloqueando el tráfico directo hacia \ruta{intnet\_corp} e \ruta{intnet\_core}. El flujo de ataque simulado discurre exclusivamente por las redes \ruta{intnet\_*} sin atravesar \textit{Host-Only}. El Adaptador~1 (NAT \ruta{10.0.2.15}) es el canal auxiliar de gestión propio de Vagrant. La Tabla~\ref{tabla:direccionamiento_ip} recoge el plan completo.
+
+\begin{table}[!htbp]
+  \centering
+  \scriptsize
+  \rowcolors{2}{gray!35}{}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{p{1.8cm} p{2.2cm} p{2.5cm} p{3.6cm} p{2.1cm}}
+    \toprule
+    Nodo & NAT (Vagrant) & Gestión (\textit{Host-Only}) & Red(es) interna(s) (\ruta{intnet\_*}) & GW / DNS obj. \\
+    \otoprule
+    Anfitrión & --- & \ruta{192.168.195.1/24} & --- & --- \\
+    \ruta{DC01} & \ruta{Ethernet} (\ruta{10.0.2.15}) & \ruta{Ethernet 2} (\ruta{.10}) & \ruta{Ethernet 3}: \ruta{10.10.30.10/24} (\ruta{core}) & \ruta{10.10.30.1} / \ruta{127.0.0.1} \\
+    \ruta{SRV01} & \ruta{Ethernet} (\ruta{10.0.2.15}) & \ruta{Ethernet 2} (\ruta{.20}) & \ruta{Ethernet 3}: \ruta{10.10.30.20/24} (\ruta{core}) & \ruta{10.10.30.1} / \ruta{10.10.30.10} \\
+    \ruta{WS01} & \ruta{Ethernet} (\ruta{10.0.2.15}) & \ruta{Ethernet 2} (\ruta{.30}) & \ruta{Ethernet 3}: \ruta{10.10.20.10/24} (\ruta{corp}) & \ruta{10.10.20.1} / \ruta{10.10.30.10} \\
+    \ruta{WEB-LNX01} & \ruta{enp0s3} (\ruta{10.0.2.15}) & \ruta{enp0s8} (\ruta{.40}) & \ruta{enp0s9}: \ruta{10.10.10.10/24} (\ruta{dmz}) & \ruta{10.10.10.1} / \ruta{10.10.30.10} \\
+    \ruta{ATK01} & \ruta{eth0} (\ruta{10.0.2.15}) & \ruta{eth1} (\ruta{.50}) & \ruta{eth2}: \ruta{10.10.99.10/24} (\ruta{ext}) & \ruta{10.10.99.1}* / --- \\
+    \ruta{RTR01} & \ruta{enp0s3} (\ruta{10.0.2.15}) & \ruta{enp0s8} (\ruta{.254}) & \ruta{enp0s9}: \ruta{10.10.10.1} (\ruta{dmz})\newline \ruta{enp0s10}: \ruta{10.10.20.1} (\ruta{corp})\newline \ruta{enp0s16}: \ruta{10.10.30.1} (\ruta{core})\newline \ruta{enp0s17}: \ruta{10.10.99.1} (\ruta{ext}) & --- \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.15cm}
+
+  {\scriptsize *~\ruta{ATK01} define la ruta estática \ruta{10.10.0.0/16} vía \ruta{10.10.99.1}. Las IPs de gestión abreviadas (\ruta{.10}--\ruta{.254}) pertenecen a \ruta{192.168.195.0/24}.}
+  \caption{Plan de direccionamiento IP estático del laboratorio (implementado).}
+  \label{tabla:direccionamiento_ip}
+\end{table}
+\FloatBarrier
+
+% Pendiente: exportar diagrama gráfico de topología a docs/img/topologia_lab.png e insertarlo con \imagen{topologia_lab}{Topología segmentada del laboratorio} (2 parámetros en anexos.tex).
+
+\subsection{Catálogo de debilidades reproducibles (diseño objetivo)}
+Se seleccionan cuatro familias clásicas de debilidades de Active Directory para cubrir capas de detección diferenciadas (Tabla~\ref{tabla:debilidades_ad}), todas ellas previstas como roles reversibles de Ansible.
+
+\begin{table}[!htbp]
+  \centering
+  \scriptsize
+  \rowcolors{2}{gray!35}{}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{p{1.2cm} p{2.1cm} p{4.2cm} p{2.2cm} p{2.2cm}}
+    \toprule
+    ID & Debilidad & Configuración prevista & MITRE ATT\&CK & Eventos clave \\
+    \otoprule
+    \ruta{DEB-01} & ACLs inseguras & En \ruta{DC01}: \ruta{soporte\_ti} con \ruta{GenericAll}/\ruta{WriteDacl}/\ruta{WriteProperty} sobre \ruta{msDS-KeyCredentialLink} & \ruta{T1098} & \ruta{4662}, \ruta{5136}, \ruta{4728}, \ruta{4738} \\
+    \ruta{DEB-02} & Delegaciones Kerberos & En \ruta{SRV01} (\ruta{svc\_app}): delegación restringida (\ruta{S4U2Self}/\ruta{S4U2Proxy}) hacia \ruta{cifs/DC01.corp.local} & \ruta{T1550.003}, \ruta{T1134} & \ruta{4768}, \ruta{4769}, \ruta{4738}, \ruta{4624} \\
+    \ruta{DEB-03} & Plantillas AD~CS (ESC1) & En \ruta{SRV01}: plantilla \ruta{Corp-Auth-ESC1} con \textit{Enrollee supplies subject}, EKU \textit{Client Auth} y sin aprobación & \ruta{T1649} & \ruta{4886}, \ruta{4887}, \ruta{4768} \\
+    \ruta{DEB-04} & Credenciales expuestas & Script en claro en SMB (\ruta{SRV01}), \ruta{description} LDAP, \textit{Kerberoasting} (\ruta{svc\_sql}) y \textit{AS-REP Roasting} (\ruta{svc\_legacy}) & \ruta{T1552.001}, \ruta{T1558.003}, \ruta{T1558.004} & \ruta{5140}, \ruta{5145}, \ruta{4769} (\ruta{0x17}), \ruta{4768} \\
+    \bottomrule
+  \end{tabular}
+  \caption{Catálogo de debilidades reproducibles de Active Directory (diseño objetivo).}
+  \label{tabla:debilidades_ad}
+\end{table}
+\FloatBarrier
+
+\subsection{Perfil de tráfico benigno (diseño objetivo)}
+Para evitar mediciones en silencio y evaluar falsos positivos, cuatro cuentas estándar (\ruta{laura.lopez}, \ruta{carlos.ruiz}, \ruta{maria.gonzalez} y \ruta{pedro.sanz}) generarán actividad de fondo configurable (\ruta{low}, \ruta{medium}, \ruta{high}) con registro \textit{ground truth} en JSON (Tabla~\ref{tabla:trafico_benigno}).
+
+\begin{table}[!htbp]
+  \centering
+  \scriptsize
+  \rowcolors{2}{gray!35}{}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{p{2.2cm} p{4.2cm} p{2.4cm} p{1.6cm} p{1.8cm}}
+    \toprule
+    Categoría & Acción simulada & Origen $\rightarrow$ Destino & Frecuencia* & Eventos \\
+    \otoprule
+    Logons periódicos & Inicios/cierres de sesión y renovación Kerberos AES (\ruta{0x12}) & \ruta{WS01} $\rightarrow$ \ruta{DC01}/\ruta{SRV01} & 5--10~min & \ruta{4624}, \ruta{4634}, \ruta{4768}, \ruta{4769} \\
+    Consultas LDAP & Búsquedas acotadas sobre \ruta{OU=Departamentos} & \ruta{WS01} $\rightarrow$ \ruta{DC01} (\ruta{389}) & 3--8~min & LDAP / Sysmon~3 \\
+    Acceso SMB & Lectura/escritura en \ruta{\textbackslash\textbackslash SRV01\textbackslash Compartido\textbackslash Departamentos\textbackslash} y \ruta{SYSVOL} & \ruta{WS01} $\rightarrow$ \ruta{SRV01}/\ruta{DC01} (\ruta{445}) & 4--12~min & \ruta{5140}, \ruta{5145}, Sysmon~11 \\
+    Tareas programadas & Scripts PowerShell benignos, \ruta{gpupdate} y HTTP interno hacia DMZ & \ruta{WS01} $\rightarrow$ local / \ruta{WEB-LNX01} (\ruta{80}) & 15--30~min & \ruta{4688}, \ruta{4698}, \ruta{4702}, Sysmon~1/3 \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.15cm}
+
+  {\scriptsize *~Variación aleatoria de $\pm$30\,\% para evitar periodicidad artificial.}
+  \caption{Perfil de tráfico benigno previsto para las evaluaciones (diseño objetivo).}
+  \label{tabla:trafico_benigno}
+\end{table}
+\FloatBarrier
 
 \section{Diseño procedimental}
 

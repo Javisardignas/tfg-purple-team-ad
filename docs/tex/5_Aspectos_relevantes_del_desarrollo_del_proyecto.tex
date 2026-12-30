@@ -1,13 +1,44 @@
 \capitulo{5}{Aspectos relevantes del desarrollo del proyecto}
 
-Este apartado pretende recoger los aspectos más interesantes del desarrollo del proyecto, comentados por los autores del mismo.
-Debe incluir desde la exposición del ciclo de vida utilizado, hasta los detalles de mayor relevancia de las fases de análisis, diseño e implementación.
-Se busca que no sea una mera operación de copiar y pegar diagramas y extractos del código fuente, sino que realmente se justifiquen los caminos de solución que se han tomado, especialmente aquellos que no sean triviales.
-Puede ser el lugar más adecuado para documentar los aspectos más interesantes del diseño y de la implementación, con un mayor hincapié en aspectos tales como el tipo de arquitectura elegido, los índices de las tablas de la base de datos, normalización y desnormalización, distribución en ficheros3, reglas de negocio dentro de las bases de datos (EDVHV GH GDWRV DFWLYDV), aspectos de desarrollo relacionados con el WWW...
-Este apartado, debe convertirse en el resumen de la experiencia práctica del proyecto, y por sí mismo justifica que la memoria se convierta en un documento útil, fuente de referencia para los autores, los tutores y futuros alumnos.
-
 \section{Orquestación del laboratorio e inyección de debilidades}
 % Decisiones de diseño sobre la infraestructura reproducible y el catálogo modular de vulnerabilidades AD.
+\subsection{Migración de Terraform a Vagrant}
+Durante el inicio del hito de infraestructura como código se probaron dos vías basadas en Terraform antes de adoptar Vagrant como orquestador definitivo. En primer lugar se evaluaron dos proveedores comunitarios de VirtualBox: \ruta{terra-farm/virtualbox} (\ruta{0.2.2-alpha.1}), que presentaba fallos al respetar el estado de apagado y al gestionar \ruta{guestproperty} sin servidor DHCP ni \textit{Guest Additions} previas, y \ruta{eran132/virtualbox} (\ruta{2.1.1}), que falló en Windows por ausencia del binario del proveedor.
+
+A continuación se construyó una prueba de concepto funcional con el recurso nativo \ruta{terraform\_data} y scripts en PowerShell que invocaban \ruta{VBoxManage}. Aunque validó la topología de redes internas y el reemplazo declarativo mediante \ruta{triggers\_replace}, este enfoque no resolvía de fábrica discos con sistema operativo, clonación ni configuración de IP estática y acceso remoto, acabando por reimplementar capacidades nativas de Vagrant. Se decidió por tanto migrar a \textbf{Vagrant + Ansible}, conservando la prueba previa en la etiqueta Git \ruta{poc-terraform-vboxmanage} como evidencia histórica, y posponer Packer como mejora futura para construir \textit{boxes} propias desde ISO oficial. En el \ruta{Vagrantfile} se desactivan además la carpeta compartida con el anfitrión (\ruta{config.vm.synced\_folder ".", "/vagrant", disabled: true}) y la consulta automática de actualizaciones remotas (\ruta{config.vm.box\_check\_update = false}) para reforzar el aislamiento y la reproducibilidad offline. La Tabla~\ref{tabla:adr_provis} resume esta comparativa.
+
+\begin{table}[!htbp]
+  \centering
+  \small
+  \rowcolors{2}{gray!35}{}
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{p{3.0cm} p{3.0cm} p{2.8cm} p{3.2cm}}
+    \toprule
+    Alternativa & Prueba realizada & Ventaja principal & Decisión \\
+    \otoprule
+    Terraform + \ruta{terra-farm} / \ruta{eran132} & PoC aislada (\ruta{0.2.2-alpha.1} y \ruta{2.1.1}) & Sintaxis HCL declarativa & Descartada: inestable en VirtualBox~7.x y Windows \\
+    Terraform (\ruta{terraform\_data}) + \ruta{VBoxManage} & Módulo propio con scripts PowerShell (\ruta{poc-terraform-vboxmanage}) & Sin proveedores externos; validó el cableado de red & Descartada: obligaba a mantener discos, SO y WinRM a mano \\
+    \textbf{Vagrant + Ansible} & \ruta{Vagrantfile} con 4 \textit{boxes} y clones enlazados & Gestiona discos, redes estáticas, SSH/WinRM y \textit{snapshots} & \textbf{Adoptada}: reduce código artesanal y acelera M1 \\
+    Packer + Vagrant & Construcción de \textit{boxes} desde ISO oficial & \textit{Image-as-Code} completo sin depender de terceros & Pospuesta (opcional o línea futura post-TFG) \\
+    \bottomrule
+  \end{tabular}
+  \caption{Comparativa de alternativas de provisión del laboratorio.}
+  \label{tabla:adr_provis}
+\end{table}
+\FloatBarrier
+
+\subsection{Incidencias de virtualización y justificación de despliegue local}
+El despliegue real en un anfitrión Windows con WSL2/Hyper-V activo puso de manifiesto tres particularidades técnicas de VirtualBox~7.2.24 (\ruta{r175303}) que condicionaron la configuración final:
+\begin{itemize}
+    \item \textbf{Modo NEM y contención de recursos:} con Hyper-V activo, VirtualBox opera a través de \ruta{WinHvPlatform.dll} (modo NEM). Para evitar bloqueos de reloj (\ruta{vmmDevHeartbeatFlatlinedTimer}) y saturación de E/S, el arranque se realiza de forma escalonada por tandas.
+    \item \textbf{Fallo UEFI con 2~vCPUs:} se detectó el bloqueo \ruta{EFI: debug point DXE\_AP} al asignar dos procesadores virtuales en VirtualBox~7.2.24 (\ruta{r175303}); se mitigó asignando \textbf{3~vCPUs} a \ruta{DC01} y \ruta{SRV01} y \textbf{1~vCPU} a \ruta{WS01}.
+    \item \textbf{Nomenclatura PCI y catálogo local:} el enrutador \ruta{RTR01} expone su quinta y sexta interfaz como \ruta{enp0s16} y \ruta{enp0s17}, y la estación \ruta{WS01} requiere el archivo local \ruta{win10-metadata.json} para resolver su \textit{box} Windows~10 Enterprise Evaluation~22H2.
+\end{itemize}
+
+Respecto a la recomendación de evitar máquinas virtuales cuando sea viable un despliegue en la nube gratuita, la arquitectura del proyecto exige un dominio Windows Server~2022 completo con AD~CS, estación Windows~10 Enterprise, servidor Linux y nodo atacante (6~VMs y 13~GB de RAM), requisitos que exceden las capas gratuitas de proveedores como Heroku, Firebase u OpenShift. Por ello se ha optado por ejecución local sin coste económico, previendo compensarlo para la evaluación del tribunal mediante videotutoriales completos y un modo de demostración ligero en Docker (\textit{replay} de registros) para el motor SIEM en el hito M3.
+
+\subsection{Aislamiento y modularidad de debilidades}
+Para garantizar la seguridad y la reproducibilidad experimental, las debilidades (\ruta{DEB-01} a \ruta{DEB-04}) nunca se exponen a una red física real en modo puente: se confinan en subredes internas aisladas (\ruta{intnet\_*}) detrás del enrutador \ruta{RTR01}, donde la exposición externa se simula mediante una DMZ y un nodo atacante dedicado (\ruta{ATK01}). La automatización reversible de dichas debilidades y del tráfico benigno mediante roles de Ansible se detalla en el Apéndice~C de los anexos.
 
 \section{Automatización de cadenas de ataque}
 % Diseño modular de kill chains mapeadas a MITRE ATT\&CK.

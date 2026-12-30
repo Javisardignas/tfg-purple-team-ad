@@ -1,12 +1,42 @@
 \capitulo{6}{Trabajos relacionados}
 
-Este apartado sería parecido a un estado del arte de una tesis o tesina. En un trabajo final grado no parece obligada su presencia, aunque se puede dejar a juicio del tutor el incluir un pequeño resumen comentado de los trabajos y proyectos ya realizados en el campo del proyecto en curso. 
 
 \section{Entornos vulnerables y emulación de adversarios}
 % Análisis de GOAD (Game of Active Directory), Atomic Red Team y MITRE Caldera.
+En el ámbito de los laboratorios vulnerables de Active Directory destaca \textbf{GOAD} (\textit{Game of Active Directory})~\cite{goad}, un proyecto de código abierto orientado a pruebas de penetración que despliega mediante Vagrant/Terraform y Ansible distintos escenarios —desde \textit{MINILAB} (2 VMs) hasta la topología completa de 5 VMs, 2 bosques y 3 dominios— con fallos preconfigurados. Aunque sirve como referencia directa para la arquitectura como código, está concebido para explotación manual y no integra un motor SIEM ni métricas de cobertura de detección.
+
+Por otro lado, para la emulación de técnicas destacan \textbf{Atomic Red Team}~\cite{atomicredteam}, una biblioteca portable de pruebas atómicas individuales mapeadas a MITRE ATT\&CK, y \textbf{Apache Caldera} (originalmente desarrollado en MITRE)~\cite{caldera}, orientado a la emulación automatizada de adversarios mediante agentes y planes de ataque. Ninguna de las dos herramientas proporciona por sí misma la infraestructura AD vulnerable ni un SIEM para evaluar falsos positivos.
 
 \section{Plataformas SIEM y detección en Active Directory}
 % Revisión de soluciones SIEM/EDR existentes y conjuntos de reglas públicas.
+Dentro de los laboratorios orientados a defensa, \textbf{DetectionLab}~\cite{detectionlab} popularizó el despliegue automatizado de un entorno Windows con Sysmon, osquery, Zeek y reenvío de registros a Splunk; no obstante, dejó de recibir mantenimiento activo en enero de 2023. \textbf{Splunk Attack Range}~\cite{attackrange} ofrece un flujo más cercano al \textit{Purple Teaming} al aprovisionar rangos instrumentados y lanzar simulaciones con Atomic Red Team hacia Splunk, aunque su versión actual (v5) se enfoca en despliegues en nube (AWS, Azure y GCP) tras el archivo de su variante local (\texttt{attack\_range\_local}).
+
+En el plano de los SIEM de código abierto destaca \textbf{Wazuh}~\cite{wazuh}, una plataforma consolidada que integra SIEM y XDR con agentes multiplataforma, análisis de registros, monitorización de integridad y detección de vulnerabilidades. Sin embargo, para fines académicos y de evaluación controlada de cobertura, incorporar un SIEM propio minimalista permite controlar íntegramente el pipeline de normalización, la interpretación nativa de reglas Sigma y la correlación de cadenas de ataque sin las sobrecargas operativas de una suite comercial.
 
 \section{Tabla comparativa}
 % Comparativa técnica entre las soluciones analizadas y la plataforma desarrollada.
+La Tabla~\ref{tabla:comparativa_trabajos} sintetiza las diferencias funcionales entre las soluciones analizadas y la plataforma desarrollada en este TFG.
+
+\begin{table}[!htbp]
+  \centering
+  \rowcolors{2}{gray!35}{}
+  \begin{tabular}{l c c c c}
+    \toprule
+    Herramienta & Lab AD (IaC) & Emulación & SIEM & Cobertura \\
+    \otoprule
+    GOAD~\cite{goad} & Sí & No & No & No \\
+    Atomic Red Team~\cite{atomicredteam} & No & Parcial & No & No \\
+    Apache Caldera~\cite{caldera} & No & Sí & No & No \\
+    DetectionLab~\cite{detectionlab} & Sí* & No & Externo & No \\
+    Splunk Attack Range~\cite{attackrange} & Sí** & Sí & Externo & No \\
+    Wazuh~\cite{wazuh} & No & No & Sí & No \\
+    \textbf{Plataforma TFG} & \textbf{Sí (local)} & \textbf{Sí} & \textbf{Propio} & \textbf{Sí} \\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.2cm}
+
+  {\small *~Sin mantenimiento activo desde enero de 2023. **~Orientado a despliegues en nube en su versión~5.}
+  \caption{Comparativa entre las soluciones analizadas y la plataforma propuesta.}
+  \label{tabla:comparativa_trabajos}
+\end{table}
+\FloatBarrier

@@ -1,92 +1,30 @@
 \capitulo{3}{Conceptos teóricos}
 
-En aquellos proyectos que necesiten para su comprensión y desarrollo de unos conceptos teóricos de una determinada materia o de un determinado dominio de conocimiento, debe existir un apartado que sintetice dichos conceptos.
+\section{Virtualización e infraestructura como código}
+La virtualización de plataforma permite ejecutar múltiples sistemas operativos aislados sobre un mismo equipo físico mediante un hipervisor, emulando hardware y redes virtuales independientes. Sobre esta base, el paradigma de infraestructura como código (IaC, \textit{Infrastructure as Code}) sustituye la creación manual de entornos por definiciones declarativas versionables en un repositorio de control de versiones.
+
+En laboratorios de ciberseguridad suelen distinguirse dos capas complementarias: la provisión del ciclo de vida de las máquinas virtuales y sus redes (a partir de imágenes base preinstaladas y clonación enlazada para optimizar espacio) y la gestión de configuración interna del sistema operativo. Esta separación permite destruir y reconstruir escenarios idénticos de forma reproducible antes de cada evaluación experimental.
 
 \section{Seguridad en Active Directory}
 % Arquitectura de dominio, protocolos de autenticación (Kerberos, NTLM), ACLs, delegaciones y ADCS.
+Sobre la infraestructura virtualizada descrita en la sección anterior, el entorno objetivo del laboratorio se sustenta en un dominio corporativo Windows.
+Active Directory Domain Services (AD DS) organiza identidades, equipos y recursos de un dominio en una estructura jerárquica respaldada por un esquema de atributos, catálogo global, replicación entre controladores de dominio (DC) y resolución DNS integrada~\cite{mslearn_adds}. En cuanto a la autenticación, el protocolo predominante es Kerberos V5~\cite{rfc4120}, basado en tickets emitidos por el \textit{Key Distribution Center} (KDC) mediante los intercambios AS (\textit{Authentication Service}), TGS (\textit{Ticket-Granting Service}) y AP (\textit{Authentication Protocol}); en determinados escenarios heredados o mal configurados puede recurrirse a NTLM.
+
+Más allá de las credenciales de usuario, la superficie de ataque en AD se concentra en tres mecanismos clave:
+\begin{itemize}
+    \item \textbf{Listas de Control de Acceso (ACLs):} permisos granulares sobre objetos del directorio (por ejemplo, \texttt{GenericAll} o \texttt{WriteDacl}) que, si se delegan de forma excesiva, habilitan rutas indirectas de escalada de privilegios.
+    \item \textbf{Delegaciones Kerberos:} mecanismos que permiten a un servicio solicitar tickets en nombre de un usuario (delegación sin restricciones o restringida), susceptibles de abuso para suplantación de identidad cuando se configuran sin principio de mínimo privilegio.
+    \item \textbf{Active Directory Certificate Services (ADCS):} infraestructura de clave pública integrada con AD. Plantillas de certificados permisivas (como la familia de vectores ESC1) permiten a un atacante solicitar certificados válidos a nombre de cuentas privilegiadas~\cite{schroeder2021adcs}.
+\end{itemize}
 
 \section{Metodología Purple Team y marco MITRE ATT\&CK}
 % Ciclo colaborativo de emulación de adversarios, telemetría defensiva y taxonomía MITRE ATT\&CK.
+A diferencia del enfoque tradicional en silos entre equipos ofensivos (\textit{Red Team}) y defensivos (\textit{Blue Team}), el \textit{Purple Teaming} plantea un ciclo colaborativo y continuo: se emula una técnica de adversario conocida, se verifica la telemetría generada en los sistemas implicados, se evalúa si las reglas de detección se activan correctamente y se ajustan tanto la configuración de auditoría como la lógica de alerta.
 
-\section{Arquitectura SIEM y reglas de detección Sigma}
+Para estandarizar el lenguaje común entre ataque y defensa, este trabajo se apoya en la matriz Enterprise de MITRE ATT\&CK~\cite{strom2018mitre}, una base de conocimiento abierta que clasifica tácticas (objetivo del adversario, como acceso inicial, movimiento lateral o acceso a credenciales) y técnicas o subtécnicas observables a partir de comportamiento real documentado.
+
+\section{Arquitectura SIEM, reglas Sigma y métricas de cobertura}
 % Procesamiento de eventos, esquema normalizado, correlación temporal/stateful y formato estándar Sigma.
+Un sistema SIEM centraliza el registro de eventos heterogéneos generados por sistemas operativos y servicios, ejecutando cuatro etapas principales: recolección e ingesta, normalización a un esquema común de campos, evaluación de reglas o correlación temporal y presentación de alertas en una interfaz de análisis.
 
-Algunos conceptos teóricos de \LaTeX{} \footnote{Créditos a los proyectos de Álvaro López Cantero: Configurador de Presupuestos y Roberto Izquierdo Amo: PLQuiz}.
-
-\section{Secciones}
-
-Las secciones se incluyen con el comando section.
-
-\subsection{Subsecciones}
-
-Además de secciones tenemos subsecciones.
-
-\subsubsection{Subsubsecciones}
-
-Y subsecciones. 
-
-
-\section{Referencias}
-
-Las referencias se incluyen en el texto usando cite~\cite{wiki:latex}. Para citar webs, artículos o libros~\cite{koza92}, si se desean citar más de uno en el mismo lugar~\cite{bortolot2005, koza92}.
-
-
-\section{Imágenes}
-
-Se pueden incluir imágenes con los comandos standard de \LaTeX, pero esta plantilla dispone de comandos propios como por ejemplo el siguiente:
-
-\imagen{escudoInfor}{Autómata para una expresión vacía}{.5}
-
-
-
-\section{Listas de items}
-
-Existen tres posibilidades:
-
-\begin{itemize}
-	\item primer item.
-	\item segundo item.
-\end{itemize}
-
-\begin{enumerate}
-	\item primer item.
-	\item segundo item.
-\end{enumerate}
-
-\begin{description}
-	\item[Primer item] más información sobre el primer item.
-	\item[Segundo item] más información sobre el segundo item.
-\end{description}
-	
-\begin{itemize}
-\item 
-\end{itemize}
-
-\section{Tablas}
-
-Igualmente se pueden usar los comandos específicos de \LaTeX o bien usar alguno de los comandos de la plantilla.
-
-\tablaSmall{Herramientas y tecnologías utilizadas en cada parte del proyecto}{l c c c c}{herramientasportipodeuso}
-{ \multicolumn{1}{l}{Herramientas} & App AngularJS & API REST & BD & Memoria \\}{ 
-HTML5 & X & & &\\
-CSS3 & X & & &\\
-BOOTSTRAP & X & & &\\
-JavaScript & X & & &\\
-AngularJS & X & & &\\
-Bower & X & & &\\
-PHP & & X & &\\
-Karma + Jasmine & X & & &\\
-Slim framework & & X & &\\
-Idiorm & & X & &\\
-Composer & & X & &\\
-JSON & X & X & &\\
-PhpStorm & X & X & &\\
-MySQL & & & X &\\
-PhpMyAdmin & & & X &\\
-Git + BitBucket & X & X & X & X\\
-Mik\TeX{} & & & & X\\
-\TeX{}Maker & & & & X\\
-Astah & & & & X\\
-Balsamiq Mockups & X & & &\\
-VersionOne & X & X & X & X\\
-} 
+Para expresar lógica de detección de forma independiente del fabricante, el proyecto adopta el estándar abierto Sigma~\cite{sigmahq}. Una regla Sigma describe en formato YAML los criterios de filtrado sobre registros estructurados (\textit{logsource}, \textit{detection} y \textit{condition}), además de metadatos como nivel de severidad y etiquetas ATT\&CK, permitiendo su reutilización o traducción entre distintos motores SIEM.

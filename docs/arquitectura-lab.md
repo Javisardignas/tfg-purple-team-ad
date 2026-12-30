@@ -8,7 +8,7 @@ Este documento constituye el plano técnico completo del laboratorio de Active D
 
 - **Equipo anfitrión de desarrollo:** Estación de trabajo de escritorio con **32 GB de RAM**, CPU x86_64 multinúcleo con virtualización hardware (VT-x/AMD-V) y almacenamiento SSD/NVMe local.
 - **Requisitos mínimos del anfitrión:** **24 GB de RAM** (16 GB resulta insuficiente con las 6 VMs activas), CPU x86_64 con VT-x/AMD-V y **6+ núcleos físicos**, SSD local y despliegue escalonado por tandas bajo Hyper-V/WSL2.
-- **Hipervisor:** Oracle VM VirtualBox **7.2.x** (licencia abierta GPLv3).
+- **Hipervisor:** Oracle VM VirtualBox **7.2.24 (r175303)** (licencia abierta GPLv3).
 - **Provisión de infraestructura (implementado):** **Vagrant** (`infra/vagrant/Vagrantfile`) con el proveedor `virtualbox`, clones enlazados (`linked_clone = true`) y 4 *boxes* base respaldadas localmente en `C:\vagrant-boxes\`:
   - `tfg/ubuntu22` (Ubuntu Server 22.04.5 LTS)
   - `kalilinux/rolling` (Kali Linux)
@@ -16,7 +16,7 @@ Este documento constituye el plano técnico completo del laboratorio de Active D
   - `gusztavvargadr/windows-10` con catálogo local `win10-metadata.json` (Windows 10 Enterprise Evaluation 22H2)
   - *Evolución desde la fase inicial:* inicialmente se evaluó **Terraform** (`terraform_data` + `VBoxManage`, tras descartar `terra-farm/virtualbox` `0.2.2-alpha.1` y `eran132/virtualbox` `2.1.1`). Se migró a **Vagrant** para resolver de forma directa y reproducible la provisión de imágenes con SO, *Guest Additions*, discos, clones enlazados y red estática sin DHCP.
 - **Configuración y aprovisionamiento:** **Ansible** (`ansible-core 2.20`) ejecutado desde **WSL2 (Ubuntu)** con `pywinrm` (`ansible.windows 3.3.0`, `community.windows 3.1.0`) para WinRM en Windows y OpenSSH en Linux.
-- **Despliegue escalonado (modo NEM):** Con WSL2/Hyper-V activo, VirtualBox opera en modo NEM (`WinHvPlatform.dll`). Para evitar contención de CPU/E/S y bloqueos de reloj (`vmmDevHeartbeatFlatlinedTimer`), el encendido se realiza en tandas (véase `infra/README.md`). El fallo UEFI `EFI: debug point DXE_AP` de VirtualBox 7.2.x con `2 vCPUs` se mitiga usando `3 vCPUs` en `DC01`/`SRV01` y `1 vCPU` en `WS01`.
+- **Despliegue escalonado (modo NEM):** Con WSL2/Hyper-V activo, VirtualBox opera en modo NEM (`WinHvPlatform.dll`). Para evitar contención de CPU/E/S y bloqueos de reloj (`vmmDevHeartbeatFlatlinedTimer`), el encendido se realiza en tandas (véase `infra/README.md`). El fallo UEFI `EFI: debug point DXE_AP` de VirtualBox 7.2.24 (r175303) con `2 vCPUs` se mitiga usando `3 vCPUs` en `DC01`/`SRV01` y `1 vCPU` en `WS01`.
 
 ---
 

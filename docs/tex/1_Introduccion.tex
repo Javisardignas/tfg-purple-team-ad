@@ -1,8 +1,18 @@
 \capitulo{1}{Introducción}
 
-Descripción del contenido del trabajo y del estructura de la memoria y del resto de materiales entregados.
+
 \section{Contexto y motivación}
 % Problemática de la falsa sensación de seguridad al desplegar reglas Sigma públicas en Active Directory sin medir la cobertura real de detección.
+Los entornos de directorio basados en Active Directory (AD) constituyen el núcleo de identidad y control de acceso en la mayoría de las organizaciones corporativas. Su complejidad —derivada de la interacción entre protocolos heredados, permisos delegados, directivas de grupo y servicios de certificados— los convierte en un objetivo prioritario en ataques de movimiento lateral y escalada de privilegios.
 
+Para hacer frente a estas amenazas, es habitual desplegar reglas públicas de detección en formato Sigma dentro de sistemas SIEM (\textit{Security Information and Event Management}). Sin embargo, adoptar estos conjuntos de reglas sin validarlos en condiciones realistas genera una falsa sensación de seguridad: factores como una auditoría insuficiente, diferencias de esquema en la telemetría o variaciones en la ejecución de las técnicas provocan puntos ciegos no detectados. Este trabajo aborda dicha problemática mediante una plataforma de \textit{Purple Teaming} acoplada a un SIEM propio que permite emular cadenas de ataque reproducibles, medir empíricamente la cobertura de detección inicial e iterar con reglas propias para cerrar las brechas identificadas.
 \section{Materiales entregados}
 % Enlaces al repositorio en GitHub, tablero Kanban de planificación por Sprints, entorno virtualizado y videotutoriales.
+Además de la presente memoria y de la documentación técnica recogida en el documento de anexos, el proyecto se entrega con los siguientes materiales:
+
+\begin{itemize}
+    \item \textbf{Repositorio del proyecto en GitHub:} código de infraestructura como código, scripts de emulación, implementación del SIEM propio y fuentes \LaTeX{} de la documentación, disponible en \url{[https://github.com/Javisardignas/tfg-purple-team-ad]}.
+    \item \textbf{Tablero de seguimiento ágil:} planificación por \textit{sprints} e hitos (M1--M5) gestionada en GitHub Projects, accesible en \url{[https://github.com/users/Javisardignas/projects/2]}.
+    \item \textbf{Entorno de laboratorio reproducible:} definición declarativa mediante Vagrant y Ansible para desplegar la topología segmentada en VirtualBox (manteniendo en la etiqueta \ruta{poc-terraform-vboxmanage} el histórico de la prueba de concepto inicial con Terraform).
+    \item \textbf{Material audiovisual:} videotutoriales de despliegue, ejecución de pruebas y uso del panel SIEM (enlaces definitivos en el Apéndice~E de los anexos).
+\end{itemize}

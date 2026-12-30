@@ -1,10 +1,17 @@
 \capitulo{4}{Técnicas y herramientas}
 
-Esta parte de la memoria tiene como objetivo presentar las técnicas metodológicas y las herramientas de desarrollo que se han utilizado para llevar a cabo el proyecto. Si se han estudiado diferentes alternativas de metodologías, herramientas, bibliotecas se puede hacer un resumen de los aspectos más destacados de cada alternativa, incluyendo comparativas entre las distintas opciones y una justificación de las elecciones realizadas. 
-No se pretende que este apartado se convierta en un capítulo de un libro dedicado a cada una de las alternativas, sino comentar los aspectos más destacados de cada opción, con un repaso somero a los fundamentos esenciales y referencias bibliográficas para que el lector pueda ampliar su conocimiento sobre el tema.
-
 \section{Infraestructura, automatización y desarrollo}
-% Enumeración de herramientas estándar utilizadas (Terraform, Ansible, Python, Docker, Git).
+% Enumeración de herramientas estándar utilizadas (Vagrant, Ansible, Python, Docker, Git).
+Para construir, versionar y gestionar la infraestructura aislada del laboratorio se ha seleccionado un conjunto de herramientas de uso extendido:
+
+\begin{itemize}
+    \item \textbf{Virtualización:} Oracle VM VirtualBox~7.2.24 (\ruta{r175303}) con la utilidad \ruta{VBoxManage} en el \ruta{PATH} del anfitrión.
+    \item \textbf{Provisión de máquinas virtuales:} Vagrant~2.4.9, aprovechando el soporte de clones enlazados (\ruta{linked\_clone = true}) y cuatro \textit{boxes} base respaldadas localmente.
+    \item \textbf{Gestión de configuración:} Ansible (\ruta{ansible-core}~2.20), ejecutado desde WSL2 (Ubuntu) con \ruta{python3-winrm} (\ruta{pywinrm}) y las colecciones \ruta{ansible.windows}~3.3.0 y \ruta{community.windows}~3.1.0 para nodos Windows (WinRM), junto con OpenSSH para los nodos Linux.
+    \item \textbf{Desarrollo y control de versiones:} Git y GitHub (repositorio, seguimiento mediante GitHub Projects y etiquetas de versión), Python para la herramienta CLI de orquestación y los módulos de ataque/SIEM, y \LaTeX{} para la generación de esta memoria y sus anexos.
+\end{itemize}
+
+La comparativa de alternativas de provisión que condujo a adoptar Vagrant frente a Terraform se detalla en la Sección~5.1.
 
 \section{Arquitectura del motor SIEM propio y correlación}
 % Explicación detallada y justificada de los componentes diferenciales: ingesta, normalización, motor de correlación y evaluación de reglas Sigma.
